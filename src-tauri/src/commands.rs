@@ -416,6 +416,7 @@ fn sanitize_asset_file_name(asset_name: &str) -> String {
                 character
             } else {
                 '_'
+
             }
         })
         .collect();
@@ -742,6 +743,7 @@ fn shell_cwd_sync_command() -> String {
 /// 记录跨 SSH 分片的半截 OSC 标记，保证 cwd 标记不泄漏到终端输出。
 struct ShellOutputFilter {
     pending: String,
+    setup_echo_line_head: String,
     suppress_setup_echo_line: bool,
     suppress_initial_setup_echo: bool,
     cursor_hidden_by_remote_output: bool,
@@ -752,6 +754,7 @@ impl Default for ShellOutputFilter {
     fn default() -> Self {
         Self {
             pending: String::new(),
+            setup_echo_line_head: String::new(),
             suppress_setup_echo_line: false,
             suppress_initial_setup_echo: true,
             cursor_hidden_by_remote_output: false,
@@ -782,6 +785,7 @@ impl ShellOutputFilter {
                     }
                     // 第一次 cwd 标记说明启动注入已执行完毕；之后如果用户历史里出现内部函数名，不能再隐藏 readline 的重绘输出。
                     self.suppress_initial_setup_echo = false;
+                    self.setup_echo_line_head.clear();
                     self.restore_cursor_at_prompt_boundary(&mut visible);
                     let remainder_start =
                         value_start + value_end + CWD_SYNC_MARKER_SUFFIX.len_utf8();
@@ -862,12 +866,27 @@ impl ShellOutputFilter {
     fn strip_cwd_sync_setup_echo(&mut self, value: &str) -> String {
         let mut visible = String::new();
 
-        for line in value.split_inclusive('\n') {
+        // 在初始化阶段，远端回显可能跨多个 TCP 分片到达；
+        // 用 setup_echo_line_head 缓冲上一个分片中未完成的半行。
+        let combined = if self.suppress_initial_setup_echo && !self.setup_echo_line_head.is_empty() {
+            let head = std::mem::take(&mut self.setup_echo_line_head);
+            head + value
+        } else {
+            value.to_string()
+        };
+
+        for line in combined.split_inclusive('\n') {
             let is_initial_setup_echo = self.suppress_initial_setup_echo
                 && (line.contains(CWD_SYNC_SETUP_NAME)
-                    || line.contains(CWD_SYNC_HISTORY_PREP_TOKEN));
+                    || line.contains(CWD_SYNC_HISTORY_PREP_TOKEN) || line.contains("HISTCONTROL"));
             if is_initial_setup_echo {
                 self.suppress_setup_echo_line = true;
+            }
+
+            // 不完整的行尾巴先缓冲，等下一片合起来再判断
+            if self.suppress_initial_setup_echo && !line.ends_with('\n') {
+                self.setup_echo_line_head = line.to_string();
+                continue;
             }
 
             if !self.suppress_setup_echo_line {
@@ -2810,9 +2829,11 @@ fn sanitize_local_file_name(name: &str, fallback: &str) -> String {
                 || matches!(
                     character,
                     '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'
+
                 )
             {
                 '_'
+
             } else {
                 character
             }
