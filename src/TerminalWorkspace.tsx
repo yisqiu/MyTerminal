@@ -865,6 +865,8 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
   const anchorImeToPromptForSessionRef = useRef(anchorImeToPromptForSession);
   const useControlledInputCursorForSessionRef = useRef(useControlledInputCursorForSession);
   const terminalMatchSelectionRef = useRef(settings.terminalMatchSelection ?? true);
+  const terminalCopyOnSelectRef = useRef(settings.terminalCopyOnSelect !== false);
+  const terminalCopyOnSelectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const terminalTheme = useMemo(
     () => buildTerminalTheme(settings, {
       softenDarkBlocks: useSoftDarkBlocksForSession,
@@ -909,6 +911,7 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
   anchorImeToPromptForSessionRef.current = anchorImeToPromptForSession;
   useControlledInputCursorForSessionRef.current = useControlledInputCursorForSession;
   terminalMatchSelectionRef.current = settings.terminalMatchSelection ?? true;
+  terminalCopyOnSelectRef.current = settings.terminalCopyOnSelect !== false;
 
   useEffect(() => {
     onTerminalDataRef.current = onTerminalData;
@@ -1761,8 +1764,6 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
       lineHeight: 1.18,
       minimumContrastRatio: terminalMinimumContrastRatioRef.current,
       scrollback: terminalScrollbackRows,
-      // @ts-expect-error copyOnSelect is supported at runtime
-      copyOnSelect: settings.terminalCopyOnSelect,
       theme: terminalTheme,
     });
 
@@ -1824,6 +1825,18 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
     const selectionDisposable = terminal.onSelectionChange(() => {
       scheduleTerminalMatchHighlightRefresh();
       syncTerminalSelectionOverlay();
+      if (terminalCopyOnSelectRef.current && terminal.hasSelection()) {
+        const selectedText = terminal.getSelection();
+        if (terminalCopyOnSelectTimerRef.current) {
+          clearTimeout(terminalCopyOnSelectTimerRef.current);
+        }
+        terminalCopyOnSelectTimerRef.current = setTimeout(() => {
+          terminalCopyOnSelectTimerRef.current = null;
+          if (selectedText && terminalCopyOnSelectRef.current) {
+            void writeClipboardText(selectedText).catch(() => undefined);
+          }
+        }, 200);
+      }
     });
     const resizeDisposable = terminal.onResize(() => {
       scheduleTerminalMatchHighlightRefresh();
@@ -1854,6 +1867,10 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
       renderDisposable.dispose();
       scrollDisposable.dispose();
       selectionDisposable.dispose();
+      if (terminalCopyOnSelectTimerRef.current) {
+        clearTimeout(terminalCopyOnSelectTimerRef.current);
+        terminalCopyOnSelectTimerRef.current = null;
+      }
       resizeDisposable.dispose();
       textarea?.removeEventListener('compositionstart', handleTerminalCompositionStart);
       textarea?.removeEventListener('compositionupdate', handleTerminalCompositionUpdate);
@@ -1979,16 +1996,6 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
 
     clearTerminalMatchOverlay();
   }, [settings.terminalMatchSelection]);
-
-  useEffect(() => {
-    const terminal = terminalRef.current;
-    if (!terminal) {
-      return;
-    }
-
-    // @ts-expect-error copyOnSelect is supported at runtime
-    terminal.options.copyOnSelect = settings.terminalCopyOnSelect !== false;
-  }, [settings.terminalCopyOnSelect]);
 
   useEffect(() => {
     const terminal = terminalRef.current;
