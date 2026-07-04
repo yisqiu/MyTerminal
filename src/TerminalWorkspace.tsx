@@ -1761,6 +1761,8 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
       lineHeight: 1.18,
       minimumContrastRatio: terminalMinimumContrastRatioRef.current,
       scrollback: terminalScrollbackRows,
+      // @ts-expect-error copyOnSelect is supported at runtime
+      copyOnSelect: settings.terminalCopyOnSelect,
       theme: terminalTheme,
     });
 
@@ -1977,6 +1979,16 @@ export function TerminalWorkspace({ session, settings, onTerminalData }: Props) 
 
     clearTerminalMatchOverlay();
   }, [settings.terminalMatchSelection]);
+
+  useEffect(() => {
+    const terminal = terminalRef.current;
+    if (!terminal) {
+      return;
+    }
+
+    // @ts-expect-error copyOnSelect is supported at runtime
+    terminal.options.copyOnSelect = settings.terminalCopyOnSelect !== false;
+  }, [settings.terminalCopyOnSelect]);
 
   useEffect(() => {
     const terminal = terminalRef.current;

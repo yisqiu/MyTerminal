@@ -42,6 +42,7 @@ const defaultSettings: AppSettings = {
   terminalRightClickBehavior: 'paste',
   terminalLineWrapMode: 'wrap',
   terminalMatchSelection: true,
+  terminalCopyOnSelect: true,
   compactSidebar: false,
   showCommandGhost: true,
   connectionGroups: [],

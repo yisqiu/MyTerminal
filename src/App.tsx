@@ -3007,6 +3007,18 @@ function SettingsModal({
                       </select>
                     </div>
                     <div className="agent-toggle-field settings-toggle-row settings-inline-toggle settings-centered-toggle">
+                      <span id="terminal-copy-on-select-label">{t('fieldTerminalCopyOnSelect')}</span>
+                      <div className="settings-inline-toggle-control">
+                        <input
+                          aria-label={t('fieldTerminalCopyOnSelect')}
+                          checked={draftSettings.terminalCopyOnSelect ?? true}
+                          type="checkbox"
+                          onChange={(event) => updateDraftSettings((current) => ({ ...current, terminalCopyOnSelect: event.target.checked }))}
+                        />
+                        <strong>{(draftSettings.terminalCopyOnSelect ?? true) ? t('enabled') : t('disabled')}</strong>
+                      </div>
+                    </div>
+                    <div className="agent-toggle-field settings-toggle-row settings-inline-toggle settings-centered-toggle">
                       <span id="terminal-match-selection-label">{t('fieldTerminalMatchSelection')}</span>
                       <div className="settings-inline-toggle-control">
                         <input
